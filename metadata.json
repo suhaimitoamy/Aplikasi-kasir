@@ -1,0 +1,6 @@
+{
+  "name": "Kasir Sebring",
+  "description": "Aplikasi kasir cepat untuk stand sebring, minuman, dan kopi dengan hitung total & kembalian otomatis serta rekapan harian, bulanan, dan tahunan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

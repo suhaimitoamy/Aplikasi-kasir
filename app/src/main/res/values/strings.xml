@@ -1,0 +1,108 @@
+<resources>
+    <string name="app_name">Kasir Sebring</string>
+    <string name="app_tagline">Kasir cepat stand sebring, minuman &amp; kopi</string>
+
+    <!-- Auth -->
+    <string name="auth_title">Kasir Stand Sebring &amp; Kopi</string>
+    <string name="auth_subtitle">Cukup pencet menu pesanan, hitung kembalian otomatis, dan simpan rekapan harian, bulanan, hingga tahunan dengan aman.</string>
+    <string name="auth_sign_in_google">Masuk dengan Google</string>
+    <string name="auth_signing_in">Menghubungkan akun…</string>
+    <string name="auth_feature_tap">Pencet layar, total langsung terjumlah</string>
+    <string name="auth_feature_change">Hitung uang pembeli &amp; kembalian instan</string>
+    <string name="auth_feature_recap">Rekapan harian, bulanan &amp; tahunan tersimpan</string>
+    <string name="auth_error_missing_client_id">Konfigurasi Google Sign-In belum lengkap.</string>
+    <string name="auth_error_generic">Gagal masuk. Silakan coba lagi.</string>
+
+    <!-- Navigation -->
+    <string name="nav_kasir">Kasir</string>
+    <string name="nav_rekapan">Rekapan</string>
+    <string name="nav_menu">Menu</string>
+
+    <!-- Categories -->
+    <string name="cat_all">Semua</string>
+    <string name="cat_sebring">Sebring</string>
+    <string name="cat_minuman">Minuman</string>
+    <string name="cat_kopi">Kopi</string>
+    <string name="cat_lainnya">Lainnya</string>
+
+    <!-- POS / Kasir -->
+    <string name="kasir_today_sales">Omzet Hari Ini</string>
+    <string name="kasir_search_hint">Cari menu sebring, kopi, minuman…</string>
+    <string name="kasir_empty_title">Belum ada menu stand</string>
+    <string name="kasir_empty_subtitle">Muat paket menu sebring, minuman &amp; kopi siap pakai atau tambah menu jualanmu sendiri.</string>
+    <string name="kasir_load_starter">Muat Menu Bawaan Stand</string>
+    <string name="kasir_add_own_menu">Tambah Menu Sendiri</string>
+    <string name="kasir_empty_filter">Tidak ada menu pada kategori ini</string>
+    <string name="kasir_clear_cart">Reset</string>
+    <string name="kasir_checkout_button">Selesai / Bayar</string>
+    <string name="kasir_order_detail">Rincian Pesanan</string>
+    <string name="kasir_total_label">Total Belanja</string>
+
+    <!-- Payment & Change -->
+    <string name="pay_sheet_title">Pembayaran &amp; Kembalian</string>
+    <string name="pay_cash_received">Uang Pembeli</string>
+    <string name="pay_exact_cash">Uang Pas</string>
+    <string name="pay_change_label">Kembalian</string>
+    <string name="pay_shortage_label">Kurang Bayar</string>
+    <string name="pay_note_label">Catatan pesanan (opsional)</string>
+    <string name="pay_note_hint">Misal: pedas ekstra, es sedikit…</string>
+    <string name="pay_confirm_button">Simpan &amp; Selesai</string>
+    <string name="pay_saving">Menyimpan…</string>
+    <string name="pay_success_title">Transaksi Tersimpan!</string>
+    <string name="pay_new_order_button">Transaksi Baru</string>
+    <string name="pay_keypad_clear">C</string>
+
+    <!-- Rekapan -->
+    <string name="recap_title">Rekapan Penjualan</string>
+    <string name="recap_daily">Harian</string>
+    <string name="recap_monthly">Bulanan</string>
+    <string name="recap_yearly">Tahunan</string>
+    <string name="recap_back_to_current">Kembali ke Saat Ini</string>
+    <string name="recap_total_revenue">Total Pendapatan</string>
+    <string name="recap_tx_count">Transaksi</string>
+    <string name="recap_items_sold">Item Terjual</string>
+    <string name="recap_avg_order">Rata-rata</string>
+    <string name="recap_chart_monthly_title">Grafik Penjualan Per Hari</string>
+    <string name="recap_chart_yearly_title">Grafik Penjualan Per Bulan</string>
+    <string name="recap_category_breakdown">Ringkasan Per Kategori</string>
+    <string name="recap_top_items">Menu Terlaris</string>
+    <string name="recap_history_title">Riwayat Transaksi</string>
+    <string name="recap_empty_title">Belum ada transaksi</string>
+    <string name="recap_empty_subtitle">Setiap pesanan yang selesai di layar Kasir akan otomatis tercatat di rekapan ini.</string>
+    <string name="recap_detail_title">Detail Struk</string>
+    <string name="recap_delete_tx">Hapus Transaksi</string>
+    <string name="recap_delete_confirm_title">Hapus transaksi ini?</string>
+    <string name="recap_delete_confirm_body">Rekapan harian, bulanan, dan tahunan akan otomatis menyesuaikan.</string>
+
+    <!-- Menu Management & Account -->
+    <string name="menu_title">Kelola Menu Stand</string>
+    <string name="menu_add_fab">Tambah Menu</string>
+    <string name="menu_edit_title">Edit Menu</string>
+    <string name="menu_add_title">Tambah Menu Baru</string>
+    <string name="menu_name_label">Nama Menu</string>
+    <string name="menu_name_hint">Contoh: Sebring Pedas Daun Jeruk</string>
+    <string name="menu_price_label">Harga (Rp)</string>
+    <string name="menu_price_hint">Contoh: 5000</string>
+    <string name="menu_category_label">Kategori</string>
+    <string name="menu_available_label">Tersedia di layar Kasir</string>
+    <string name="menu_save">Simpan</string>
+    <string name="menu_cancel">Batal</string>
+    <string name="menu_delete">Hapus</string>
+    <string name="menu_delete_confirm_title">Hapus menu ini?</string>
+    <string name="menu_delete_confirm_body">Menu akan dihapus dari daftar kasir. Rekapan transaksi lama tetap aman.</string>
+    <string name="menu_sign_out">Keluar Akun</string>
+    <string name="menu_account_label">Tersinkron ke Akun Google</string>
+
+    <!-- Validation & Common -->
+    <string name="error_name_required">Nama menu wajib diisi</string>
+    <string name="error_price_invalid">Harga minimal Rp 100</string>
+    <string name="error_load_data">Gagal memuat data dari server.</string>
+    <string name="cd_stand_illustration">Ilustrasi stand sebring, minuman, dan kopi</string>
+    <string name="cd_empty_recap">Ilustrasi buku rekapan kosong</string>
+    <string name="cd_prev_period">Periode sebelumnya</string>
+    <string name="cd_next_period">Periode berikutnya</string>
+    <string name="cd_increase_qty">Tambah jumlah</string>
+    <string name="cd_decrease_qty">Kurangi jumlah</string>
+    <string name="cd_clear_search">Hapus pencarian</string>
+    <string name="cd_backspace">Hapus angka</string>
+</resources>

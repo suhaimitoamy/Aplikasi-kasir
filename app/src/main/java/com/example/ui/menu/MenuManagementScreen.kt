@@ -1,0 +1,617 @@
+package com.example.ui.menu
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.MenuCategory
+import com.example.data.MenuItem
+import com.example.data.UiState
+import com.example.ui.components.accentColor
+import com.example.ui.components.icon
+import com.example.util.formatRupiah
+
+@Composable
+fun MenuManagementScreen(
+    menuState: UiState<List<MenuItem>>,
+    userDisplayName: String?,
+    userEmail: String?,
+    isBusy: Boolean,
+    onSaveMenuItem: (
+        editing: MenuItem?,
+        name: String,
+        category: MenuCategory,
+        price: Long,
+        available: Boolean,
+        onSaved: () -> Unit
+    ) -> Unit,
+    onToggleAvailability: (MenuItem) -> Unit,
+    onDeleteMenuItem: (String) -> Unit,
+    onSeedStarterMenu: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    var showEditorDialog by remember { mutableStateOf(false) }
+    var editingItem by remember { mutableStateOf<MenuItem?>(null) }
+    var pendingDeleteItem by remember { mutableStateOf<MenuItem?>(null) }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.menu_title),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    if (menuState is UiState.Success && menuState.data.isEmpty()) {
+                        OutlinedButton(
+                            onClick = onSeedStarterMenu,
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("menu_seed_starter_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Menu Bawaan",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+
+            when (menuState) {
+                UiState.Loading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                is UiState.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = menuState.message,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+
+                is UiState.Success -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 14.dp,
+                            bottom = 96.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        // Account Sync Card
+                        item {
+                            AccountCard(
+                                displayName = userDisplayName,
+                                email = userEmail,
+                                onSignOut = onSignOut
+                            )
+                        }
+
+                        if (menuState.data.isEmpty()) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.kasir_empty_title),
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.kasir_empty_subtitle),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Button(
+                                            onClick = onSeedStarterMenu,
+                                            enabled = !isBusy,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(stringResource(R.string.kasir_load_starter))
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            val grouped = MenuCategory.entries.mapNotNull { cat ->
+                                val list = menuState.data.filter { it.categoryEnum() == cat }
+                                if (list.isEmpty()) null else cat to list
+                            }
+                            grouped.forEach { (category, itemsInCategory) ->
+                                item(key = "header_${category.name}") {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = category.icon(),
+                                            contentDescription = null,
+                                            tint = category.accentColor(),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "${category.displayName} (${itemsInCategory.size})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                items(itemsInCategory, key = { it.id }) { item ->
+                                    MenuItemRowCard(
+                                        item = item,
+                                        onEdit = {
+                                            editingItem = item
+                                            showEditorDialog = true
+                                        },
+                                        onDelete = { pendingDeleteItem = item },
+                                        onToggleAvailable = { onToggleAvailability(item) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ExtendedFloatingActionButton(
+            onClick = {
+                editingItem = null
+                showEditorDialog = true
+            },
+            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+            text = { Text(stringResource(R.string.menu_add_fab)) },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .testTag("add_menu_fab")
+        )
+    }
+
+    if (showEditorDialog) {
+        MenuEditorDialog(
+            editingItem = editingItem,
+            isBusy = isBusy,
+            onDismiss = { showEditorDialog = false },
+            onSave = { name, category, price, available ->
+                onSaveMenuItem(editingItem, name, category, price, available) {
+                    showEditorDialog = false
+                }
+            }
+        )
+    }
+
+    val deleteTarget = pendingDeleteItem
+    if (deleteTarget != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteItem = null },
+            title = { Text(stringResource(R.string.menu_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.menu_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteItem = null
+                        onDeleteMenuItem(deleteTarget.id)
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.menu_delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteItem = null }) {
+                    Text(stringResource(R.string.menu_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AccountCard(
+    displayName: String?,
+    email: String?,
+    onSignOut: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = displayName?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.menu_account_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!email.isNullOrBlank()) {
+                        Text(
+                            text = email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onSignOut,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("sign_out_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.menu_sign_out),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuItemRowCard(
+    item: MenuItem,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleAvailable: () -> Unit
+) {
+    val category = item.categoryEnum()
+    val accent = category.accentColor()
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("manage_menu_card_${item.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = category.icon(),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = formatRupiah(item.price),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = item.available,
+                    onCheckedChange = { onToggleAvailable() }
+                )
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("edit_menu_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.menu_edit_title),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.testTag("delete_menu_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(R.string.menu_delete),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MenuEditorDialog(
+    editingItem: MenuItem?,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (name: String, category: MenuCategory, price: Long, available: Boolean) -> Unit
+) {
+    var name by remember(editingItem) { mutableStateOf(editingItem?.name.orEmpty()) }
+    var priceText by remember(editingItem) {
+        mutableStateOf(editingItem?.price?.takeIf { it > 0 }?.toString().orEmpty())
+    }
+    var selectedCategory by remember(editingItem) {
+        mutableStateOf(editingItem?.categoryEnum() ?: MenuCategory.SEBRING)
+    }
+    var available by remember(editingItem) { mutableStateOf(editingItem?.available ?: true) }
+    var nameError by remember { mutableStateOf(false) }
+    var priceError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (editingItem == null) {
+                    stringResource(R.string.menu_add_title)
+                } else {
+                    stringResource(R.string.menu_edit_title)
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        if (it.length <= 80) {
+                            name = it
+                            nameError = false
+                        }
+                    },
+                    label = { Text(stringResource(R.string.menu_name_label)) },
+                    placeholder = { Text(stringResource(R.string.menu_name_hint)) },
+                    isError = nameError,
+                    supportingText = if (nameError) {
+                        { Text(stringResource(R.string.error_name_required)) }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("menu_name_input")
+                )
+
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { input ->
+                        val digits = input.filter { it.isDigit() }.take(8)
+                        priceText = digits
+                        priceError = false
+                    },
+                    label = { Text(stringResource(R.string.menu_price_label)) },
+                    placeholder = { Text(stringResource(R.string.menu_price_hint)) },
+                    prefix = { Text("Rp ") },
+                    isError = priceError,
+                    supportingText = if (priceError) {
+                        { Text(stringResource(R.string.error_price_invalid)) }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("menu_price_input")
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.menu_category_label),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MenuCategory.entries.forEach { cat ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(cat.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = cat.accentColor(),
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.menu_available_label),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Switch(
+                        checked = available,
+                        onCheckedChange = { available = it }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val trimmedName = name.trim()
+                    val parsedPrice = priceText.toLongOrNull() ?: 0L
+                    nameError = trimmedName.isEmpty()
+                    priceError = parsedPrice < 100L || parsedPrice > 10_000_000L
+                    if (!nameError && !priceError) {
+                        onSave(trimmedName, selectedCategory, parsedPrice, available)
+                    }
+                },
+                enabled = !isBusy,
+                modifier = Modifier.testTag("save_menu_button")
+            ) {
+                Text(stringResource(R.string.menu_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.menu_cancel))
+            }
+        }
+    )
+}
