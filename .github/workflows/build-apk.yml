@@ -13,7 +13,7 @@ jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -75,9 +75,79 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Package APK & version metadata
+        id: pkg
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n1)"
+          test -n "$apk"
+          version_code="$(sed -n 's/^[[:space:]]*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
+          version_name="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$version_code"
+          test -n "$version_name"
+          tag="v${version_name}-b${version_code}"
+          cp "$apk" Kasir-Sebring-latest.apk
+          sha256_val="$(sha256sum Kasir-Sebring-latest.apk | awk '{print $1}')"
+          sha256sum Kasir-Sebring-latest.apk > Kasir-Sebring-latest.apk.sha256
+          export VERSION_CODE="$version_code"
+          export VERSION_NAME="$version_name"
+          export APK_SHA256="$sha256_val"
+          export RELEASE_TAG="$tag"
+          export COMMIT_MSG="$(git log -1 --pretty=%s)"
+          python3 - <<'PYJSON'
+          import json, os, pathlib
+          tag = os.environ["RELEASE_TAG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          payload = {
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "versionName": os.environ["VERSION_NAME"],
+              "apkUrl": f"https://github.com/{repo}/releases/download/{tag}/Kasir-Sebring-latest.apk",
+              "sha256": os.environ["APK_SHA256"],
+              "notes": os.environ["COMMIT_MSG"],
+          }
+          pathlib.Path("version.json").write_text(json.dumps(payload, indent=2) + "\n")
+          PYJSON
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          cat version.json
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ steps.pkg.outputs.tag }}"
+          title="Kasir Sebring v${{ steps.pkg.outputs.version_name }} (Build ${{ steps.pkg.outputs.version_code }})"
+          notes_file="/tmp/release-notes.md"
+          git log -1 --pretty=%B > "$notes_file"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" Kasir-Sebring-latest.apk Kasir-Sebring-latest.apk.sha256 version.json --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file "$notes_file" --latest
+          else
+            gh release create "$tag" Kasir-Sebring-latest.apk Kasir-Sebring-latest.apk.sha256 version.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$title" \
+              --notes-file "$notes_file" \
+              --latest
+          fi
+
+      - name: Verify published Release endpoints
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-delay 3 "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/version.json" | tee /tmp/published-version.json
+          grep -Fq "\"versionCode\": ${{ steps.pkg.outputs.version_code }}" /tmp/published-version.json
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: kasir-sebring-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            Kasir-Sebring-latest.apk
+            Kasir-Sebring-latest.apk.sha256
+            version.json
           if-no-files-found: error

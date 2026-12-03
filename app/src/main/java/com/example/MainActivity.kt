@@ -32,6 +32,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -47,7 +48,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -57,14 +61,17 @@ import com.example.auth.signOutUser
 import com.example.data.KasirRepository
 import com.example.ui.KasirViewModel
 import com.example.ui.auth.AuthScreen
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.menu.MenuManagementScreen
 import com.example.ui.pos.PosScreen
 import com.example.ui.recap.RecapScreen
 import com.example.ui.theme.KasirSebringTheme
+import com.example.update.AppUpdater
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 
 private enum class AppTab(
     val routeId: String,
@@ -91,6 +98,25 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+    val context = LocalContext.current
+    val appUpdater = remember(context) { AppUpdater(context) }
+    val updateState by appUpdater.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(appUpdater) {
+        appUpdater.checkForUpdate(manual = false)
+    }
+
+    DisposableEffect(lifecycleOwner, appUpdater) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                appUpdater.resumePendingInstallIfPermitted()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val currentUser by auth.authStateFlow()
         .collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
@@ -102,17 +128,28 @@ private fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
             AuthenticatedKasirApp(
                 currentUserId = user.uid,
                 userDisplayName = user.displayName,
-                userEmail = user.email
+                userEmail = user.email,
+                appUpdater = appUpdater
             )
         }
     }
+
+    AppUpdateDialog(
+        state = updateState,
+        onStartDownload = appUpdater::startDownload,
+        onOpenSettings = appUpdater::openInstallPermissionSettings,
+        onInstallNow = appUpdater::triggerInstallerFromState,
+        onRetryCheck = { appUpdater.checkForUpdate(manual = true) },
+        onDismiss = appUpdater::dismiss
+    )
 }
 
 @Composable
 private fun AuthenticatedKasirApp(
     currentUserId: String,
     userDisplayName: String?,
-    userEmail: String?
+    userEmail: String?,
+    appUpdater: AppUpdater
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -214,6 +251,15 @@ private fun AuthenticatedKasirApp(
                             onNavigateToMenu = { currentTab = AppTab.MENU },
                             onSignOut = {
                                 signOutUser(credentialManager = credentialManager, scope = scope)
+                            },
+                            onCheckUpdate = {
+                                appUpdater.checkForUpdate(manual = true) { currentName ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.update_up_to_date, currentName)
+                                        )
+                                    }
+                                }
                             }
                         )
                     }
@@ -267,6 +313,15 @@ private fun AuthenticatedKasirApp(
                         onNavigateToMenu = { currentTab = AppTab.MENU },
                         onSignOut = {
                             signOutUser(credentialManager = credentialManager, scope = scope)
+                        },
+                        onCheckUpdate = {
+                            appUpdater.checkForUpdate(manual = true) { currentName ->
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.update_up_to_date, currentName)
+                                    )
+                                }
+                            }
                         }
                     )
                 }
@@ -292,7 +347,8 @@ private fun TabContent(
     userEmail: String?,
     viewModel: KasirViewModel,
     onNavigateToMenu: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onCheckUpdate: () -> Unit
 ) {
     when (currentTab) {
         AppTab.KASIR -> PosScreen(
@@ -334,7 +390,8 @@ private fun TabContent(
             onToggleAvailability = viewModel::toggleMenuAvailability,
             onDeleteMenuItem = viewModel::deleteMenuItem,
             onSeedStarterMenu = viewModel::seedStarterMenu,
-            onSignOut = onSignOut
+            onSignOut = onSignOut,
+            onCheckUpdate = onCheckUpdate
         )
     }
 }
