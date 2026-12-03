@@ -54,19 +54,23 @@ jobs:
             echo ".env created from GEMINI_API_KEY secret."
           fi
 
-      - name: Generate debug.keystore
+      - name: Restore permanent kasir-sebring.keystore
+        env:
+          KASIR_KEYSTORE_BASE64: ${{ secrets.KASIR_KEYSTORE_BASE64 }}
+          EXPECTED_SHA256: "EA:60:62:41:7F:34:F7:F1:F2:C1:11:52:9C:D9:41:E8:A6:7B:99:D3:8E:2F:A7:7D:C6:4D:D3:EB:7D:C9:00:6E"
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkey -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -z "$KASIR_KEYSTORE_BASE64" ]; then
+            echo "ERROR: KASIR_KEYSTORE_BASE64 secret is missing. Refusing to generate a new key."
+            exit 1
           fi
+          printf '%s' "$KASIR_KEYSTORE_BASE64" | base64 -d > debug.keystore
+          chmod 600 debug.keystore
+          ACTUAL_SHA256="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA256: //p' | head -n1)"
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "ERROR: Keystore SHA-256 mismatch! Expected $EXPECTED_SHA256, got $ACTUAL_SHA256"
+            exit 1
+          fi
+          echo "Permanent kasir-sebring.keystore verified."
 
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
