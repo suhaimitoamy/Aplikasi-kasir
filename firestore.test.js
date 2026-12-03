@@ -356,3 +356,148 @@ test("Another signed-in user cannot read, list, create, update, or delete owner 
       .delete()
   );
 });
+
+// --- EXPENSES: OWNER CRUD, VALIDATION & CROSS-USER ISOLATION ---
+
+function validExpensePayload(userId, overrides = {}) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    userId,
+    title: "Kerupuk Sebring Mentah 2kg",
+    category: "BAHAN_SEBRING",
+    amount: 32000,
+    dateKey: "2026-12-03",
+    monthKey: "2026-12",
+    yearKey: "2026",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+test("Owner can create, list, update, and delete expenses; invalid payloads fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const expRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("expenses");
+
+  // List on empty subcollection succeeds (mirrors Kotlin observeExpenses)
+  await assertSucceeds(expRef.orderBy("createdAt", "desc").get());
+
+  // Create without optional note
+  await assertSucceeds(expRef.doc("exp_1").set(validExpensePayload(ALICE_UID)));
+
+  // Create with optional note
+  await assertSucceeds(
+    expRef
+      .doc("exp_2")
+      .set(validExpensePayload(ALICE_UID, { category: "CUP_KEMASAN", title: "Cup Kopi 16oz", note: "Toko plastik pasar" }))
+  );
+
+  // Partial update allowed fields
+  await assertSucceeds(
+    expRef.doc("exp_1").update({
+      title: "Kerupuk Sebring Mentah 3kg",
+      amount: 45000,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject ghost field & null note & invalid category & immutable dateKey update
+  await assertFails(
+    expRef.doc("exp_ghost").set({ ...validExpensePayload(ALICE_UID), ghost: true })
+  );
+  await assertFails(
+    expRef.doc("exp_null_note").set(validExpensePayload(ALICE_UID, { note: null }))
+  );
+  await assertFails(
+    expRef.doc("exp_bad_cat").set(validExpensePayload(ALICE_UID, { category: "INVALID" }))
+  );
+  await assertFails(
+    expRef.doc("exp_1").update({
+      dateKey: "2026-12-04",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Delete succeeds
+  await assertSucceeds(expRef.doc("exp_1").delete());
+});
+
+test("Unauthenticated and other users cannot read or write expenses", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context
+      .firestore()
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("expenses")
+      .doc("alice_exp")
+      .set(validExpensePayload(ALICE_UID));
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("expenses").get()
+  );
+
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("expenses").get()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("expenses")
+      .doc("alice_exp")
+      .delete()
+  );
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("expenses")
+      .doc("spoof_exp")
+      .set(validExpensePayload(ALICE_UID))
+  );
+});
+
+test("MenuItem supports optional bounded imageBase64 thumbnail and rejects oversized or null values", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const menuRef = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("menuItems");
+
+  // Create with valid compact Base64 thumbnail
+  await assertSucceeds(
+    menuRef
+      .doc("menu_with_img")
+      .set(validMenuPayload(ALICE_UID, { imageBase64: "iVBORw0KGgoAAAANSUhEUg==" }))
+  );
+
+  // Update thumbnail
+  await assertSucceeds(
+    menuRef.doc("menu_with_img").update({
+      imageBase64: "/9j/4AAQSkZJRgABAQAAAQABAAD/",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject null imageBase64 (must be omitted or deleted)
+  await assertFails(
+    menuRef
+      .doc("menu_null_img")
+      .set(validMenuPayload(ALICE_UID, { imageBase64: null }))
+  );
+
+  // Reject oversized imageBase64 (> 150000 chars)
+  await assertFails(
+    menuRef
+      .doc("menu_huge_img")
+      .set(validMenuPayload(ALICE_UID, { imageBase64: "A".repeat(150001) }))
+  );
+});
+
+

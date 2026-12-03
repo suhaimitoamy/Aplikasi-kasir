@@ -32,6 +32,10 @@ service cloud.firestore {
       return category is string && category in ['SEBRING', 'MINUMAN', 'KOPI', 'LAINNYA'];
     }
 
+    function isValidExpenseCategory(category) {
+      return category is string && category in ['BAHAN_SEBRING', 'KOPI_MINUMAN', 'CUP_KEMASAN', 'LAINNYA'];
+    }
+
     function isValidMenuItem(data, userId) {
       return data.userId is string &&
              data.userId == userId &&
@@ -47,6 +51,7 @@ service cloud.firestore {
              data.sortOrder is int &&
              data.sortOrder >= 0 &&
              data.sortOrder <= 10000 &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 150000)) &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp;
     }
@@ -85,6 +90,31 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidExpense(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 100 &&
+             isValidExpenseCategory(data.category) &&
+             data.amount is int &&
+             data.amount >= 100 &&
+             data.amount <= 100000000 &&
+             data.dateKey is string &&
+             data.dateKey.size() == 10 &&
+             data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.monthKey is string &&
+             data.monthKey.size() == 7 &&
+             data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+             data.yearKey is string &&
+             data.yearKey.size() == 4 &&
+             data.yearKey.matches('^[0-9]{4}$') &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       match /menuItems/{itemId} {
         allow list: if isOwner(userId);
@@ -94,7 +124,7 @@ service cloud.firestore {
                          isValidId(itemId) &&
                          isValidMenuItem(incoming(), userId) &&
                          incoming().keys().hasAll(['userId', 'name', 'category', 'price', 'available', 'sortOrder', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'name', 'category', 'price', 'available', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'category', 'price', 'available', 'sortOrder', 'imageBase64', 'createdAt', 'updatedAt']) &&
                          incoming().createdAt <= request.time &&
                          incoming().updatedAt <= request.time;
 
@@ -104,7 +134,7 @@ service cloud.firestore {
                          incoming().userId == existing().userId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().updatedAt <= request.time &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'price', 'available', 'sortOrder', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'price', 'available', 'sortOrder', 'imageBase64', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(itemId);
       }
@@ -130,6 +160,29 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      match /expenses/{expenseId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(expenseId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming(), userId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'category', 'amount', 'dateKey', 'monthKey', 'yearKey', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'category', 'amount', 'dateKey', 'monthKey', 'yearKey', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time;
+
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'note', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(expenseId);
       }
     }
   }

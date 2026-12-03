@@ -105,7 +105,8 @@ class KasirRepository(
         category: MenuCategory,
         price: Long,
         available: Boolean,
-        sortOrder: Long
+        sortOrder: Long,
+        imageBase64: String = ""
     ): Result<Unit> {
         var docPath = "users/$userId/menuItems"
         return try {
@@ -114,6 +115,8 @@ class KasirRepository(
             require(cleanName.length in 1..80) { "Nama menu harus 1–80 karakter." }
             require(price in 100L..10_000_000L) { "Harga harus antara Rp 100 hingga Rp 10.000.000." }
             val safeSortOrder = sortOrder.coerceIn(0L, 10_000L)
+            val cleanImage = imageBase64.trim()
+            require(cleanImage.length <= 150_000) { "Ukuran foto terlalu besar." }
 
             val docRef = db.collection("users")
                 .document(uid)
@@ -121,16 +124,19 @@ class KasirRepository(
                 .document()
             docPath = docRef.path
 
-            val payload = mapOf(
+            val rawPayload = mutableMapOf<String, Any?>(
                 "userId" to uid,
                 "name" to cleanName,
                 "category" to category.name,
                 "price" to price,
                 "available" to available,
                 "sortOrder" to safeSortOrder,
+                "imageBase64" to cleanImage.ifBlank { null },
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            @Suppress("UNCHECKED_CAST")
+            val payload = rawPayload.filterValues { it != null } as Map<String, Any>
             docRef.set(payload).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -148,7 +154,8 @@ class KasirRepository(
         category: MenuCategory,
         price: Long,
         available: Boolean,
-        sortOrder: Long
+        sortOrder: Long,
+        imageBase64: String = ""
     ): Result<Unit> {
         var docPath = "users/$userId/menuItems/$itemId"
         return try {
@@ -158,6 +165,8 @@ class KasirRepository(
             require(cleanName.length in 1..80) { "Nama menu harus 1–80 karakter." }
             require(price in 100L..10_000_000L) { "Harga harus antara Rp 100 hingga Rp 10.000.000." }
             val safeSortOrder = sortOrder.coerceIn(0L, 10_000L)
+            val cleanImage = imageBase64.trim()
+            require(cleanImage.length <= 150_000) { "Ukuran foto terlalu besar." }
 
             val docRef = db.collection("users")
                 .document(uid)
@@ -165,12 +174,13 @@ class KasirRepository(
                 .document(itemId)
             docPath = docRef.path
 
-            val updates = mapOf(
+            val updates = mapOf<String, Any>(
                 "name" to cleanName,
                 "category" to category.name,
                 "price" to price,
                 "available" to available,
                 "sortOrder" to safeSortOrder,
+                "imageBase64" to if (cleanImage.isBlank()) FieldValue.delete() else cleanImage,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.update(updates).await()
@@ -326,6 +336,141 @@ class KasirRepository(
                 .document(uid)
                 .collection("transactions")
                 .document(transactionId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeExpenses(userId: String): Flow<List<Expense>> = flow {
+        val uid = requireUserId(userId)
+        val path = "users/$uid/expenses"
+        emitAll(
+            db.collection("users")
+                .document(uid)
+                .collection("expenses")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        Expense::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun addExpense(
+        userId: String,
+        title: String,
+        category: ExpenseCategory,
+        amount: Long,
+        note: String,
+        expenseDate: Date = Date()
+    ): Result<Unit> {
+        var docPath = "users/$userId/expenses"
+        return try {
+            val uid = requireUserId(userId)
+            val cleanTitle = title.trim()
+            require(cleanTitle.length in 1..100) { "Nama pengeluaran harus 1–100 karakter." }
+            require(amount in 100L..100_000_000L) { "Nominal pengeluaran harus antara Rp 100 hingga Rp 100.000.000." }
+            val cleanNote = note.trim().take(200)
+
+            val docRef = db.collection("users")
+                .document(uid)
+                .collection("expenses")
+                .document()
+            docPath = docRef.path
+
+            val rawPayload = mutableMapOf<String, Any?>(
+                "userId" to uid,
+                "title" to cleanTitle,
+                "category" to category.name,
+                "amount" to amount,
+                "dateKey" to currentDateKey(expenseDate),
+                "monthKey" to currentMonthKey(expenseDate),
+                "yearKey" to currentYearKey(expenseDate),
+                "note" to cleanNote.ifBlank { null },
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            @Suppress("UNCHECKED_CAST")
+            val filteredPayload = rawPayload.filterValues { it != null } as Map<String, Any>
+            docRef.set(filteredPayload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateExpense(
+        userId: String,
+        expenseId: String,
+        title: String,
+        category: ExpenseCategory,
+        amount: Long,
+        note: String
+    ): Result<Unit> {
+        var docPath = "users/$userId/expenses/$expenseId"
+        return try {
+            val uid = requireUserId(userId)
+            require(expenseId.isNotBlank()) { "ID pengeluaran tidak valid." }
+            val cleanTitle = title.trim()
+            require(cleanTitle.length in 1..100) { "Nama pengeluaran harus 1–100 karakter." }
+            require(amount in 100L..100_000_000L) { "Nominal pengeluaran harus antara Rp 100 hingga Rp 100.000.000." }
+            val cleanNote = note.trim().take(200)
+
+            val docRef = db.collection("users")
+                .document(uid)
+                .collection("expenses")
+                .document(expenseId)
+            docPath = docRef.path
+
+            val updates = mapOf<String, Any>(
+                "title" to cleanTitle,
+                "category" to category.name,
+                "amount" to amount,
+                "note" to if (cleanNote.isBlank()) FieldValue.delete() else cleanNote,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteExpense(userId: String, expenseId: String): Result<Unit> {
+        var docPath = "users/$userId/expenses/$expenseId"
+        return try {
+            val uid = requireUserId(userId)
+            require(expenseId.isNotBlank()) { "ID pengeluaran tidak valid." }
+            val docRef = db.collection("users")
+                .document(uid)
+                .collection("expenses")
+                .document(expenseId)
             docPath = docRef.path
             docRef.delete().await()
             Result.success(Unit)

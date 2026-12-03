@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -35,6 +36,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +73,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.Expense
+import com.example.data.ExpenseCategory
 import com.example.data.SaleTransaction
 import com.example.data.UiState
 import com.example.ui.ChartBarPoint
@@ -77,211 +82,315 @@ import com.example.ui.RecapPeriod
 import com.example.ui.RecapSummary
 import com.example.ui.components.accentColor
 import com.example.ui.components.icon
-import com.example.util.formatCompactRupiah
 import com.example.util.formatDateTimeFull
 import com.example.util.formatRupiah
 import com.example.util.formatTimeOnly
+
+private enum class RecapDetailTab {
+    SALES,
+    EXPENSES
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecapScreen(
     transactionsState: UiState<List<SaleTransaction>>,
+    expensesState: UiState<List<Expense>>,
     selectedPeriod: RecapPeriod,
     recapSummary: RecapSummary,
+    isBusy: Boolean,
     onSelectPeriod: (RecapPeriod) -> Unit,
     onNavigatePeriod: (Int) -> Unit,
     onResetPeriod: () -> Unit,
-    onDeleteTransaction: (String) -> Unit
+    onDeleteTransaction: (String) -> Unit,
+    onSaveExpense: (
+        editingExpense: Expense?,
+        title: String,
+        category: ExpenseCategory,
+        amount: Long,
+        note: String,
+        onSaved: () -> Unit
+    ) -> Unit,
+    onDeleteExpense: (String) -> Unit
 ) {
+    var activeSection by rememberSaveable { mutableStateOf(RecapDetailTab.SALES) }
     var selectedTransaction by remember { mutableStateOf<SaleTransaction?>(null) }
-    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteTxId by remember { mutableStateOf<String?>(null) }
+    var showExpenseDialog by remember { mutableStateOf(false) }
+    var editingExpense by remember { mutableStateOf<Expense?>(null) }
+    var pendingDeleteExpenseId by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Header + Daily/Monthly/Yearly Segmented Switcher
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Header + Daily/Monthly/Yearly Segmented Switcher
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = stringResource(R.string.recap_title),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-
-                val periodOptions = listOf(
-                    RecapPeriod.DAILY to stringResource(R.string.recap_daily),
-                    RecapPeriod.MONTHLY to stringResource(R.string.recap_monthly),
-                    RecapPeriod.YEARLY to stringResource(R.string.recap_yearly)
-                )
-
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    periodOptions.forEachIndexed { index, (period, label) ->
-                        SegmentedButton(
-                            selected = selectedPeriod == period,
-                            onClick = { onSelectPeriod(period) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = periodOptions.size
-                            ),
-                            modifier = Modifier.testTag("recap_tab_${period.name.lowercase()}")
-                        ) {
-                            Text(text = label, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-
-                // Period navigation row (< Label >)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { onNavigatePeriod(-1) },
-                        modifier = Modifier.testTag("recap_prev_period_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = stringResource(R.string.cd_prev_period)
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CalendarMonth,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = recapSummary.periodLabel,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.testTag("recap_period_label")
-                            )
-                        }
-                        if (!recapSummary.isCurrentPeriod) {
-                            Text(
-                                text = stringResource(R.string.recap_back_to_current),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onResetPeriod)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { onNavigatePeriod(1) },
-                        enabled = !recapSummary.isCurrentPeriod,
-                        modifier = Modifier.testTag("recap_next_period_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.cd_next_period)
-                        )
-                    }
-                }
-            }
-        }
-
-        when (transactionsState) {
-            UiState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            is UiState.Error -> {
-                Box(
+                Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = transactionsState.message,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center
+                        text = stringResource(R.string.recap_title),
+                        style = MaterialTheme.typography.headlineSmall
                     )
+
+                    val periodOptions = listOf(
+                        RecapPeriod.DAILY to stringResource(R.string.recap_daily),
+                        RecapPeriod.MONTHLY to stringResource(R.string.recap_monthly),
+                        RecapPeriod.YEARLY to stringResource(R.string.recap_yearly)
+                    )
+
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        periodOptions.forEachIndexed { index, (period, label) ->
+                            SegmentedButton(
+                                selected = selectedPeriod == period,
+                                onClick = { onSelectPeriod(period) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = periodOptions.size
+                                ),
+                                modifier = Modifier.testTag("recap_tab_${period.name.lowercase()}")
+                            ) {
+                                Text(text = label, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { onNavigatePeriod(-1) },
+                            modifier = Modifier.testTag("recap_prev_period_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = stringResource(R.string.cd_prev_period)
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = recapSummary.periodLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.testTag("recap_period_label")
+                                )
+                            }
+                            if (!recapSummary.isCurrentPeriod) {
+                                Text(
+                                    text = stringResource(R.string.recap_back_to_current),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(onClick = onResetPeriod)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onNavigatePeriod(1) },
+                            enabled = !recapSummary.isCurrentPeriod,
+                            modifier = Modifier.testTag("recap_next_period_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = stringResource(R.string.cd_next_period)
+                            )
+                        }
+                    }
                 }
             }
 
-            is UiState.Success -> {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    // Hero Revenue Summary Card
-                    item {
-                        RevenueHeroCard(summary = recapSummary)
-                    }
+            val isLoading = transactionsState is UiState.Loading && expensesState is UiState.Loading
+            val errorMsg = (transactionsState as? UiState.Error)?.message
+                ?: (expensesState as? UiState.Error)?.message
 
-                    // Monthly / Yearly Revenue Bar Chart
-                    if (recapSummary.chartBars.isNotEmpty() && recapSummary.totalRevenue > 0L) {
+            when {
+                isLoading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                errorMsg != null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = errorMsg,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 16.dp,
+                            bottom = 96.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        // Hero Profit & Cashflow Summary Card
                         item {
-                            RevenueBarChartCard(
-                                title = if (recapSummary.period == RecapPeriod.MONTHLY) {
-                                    stringResource(R.string.recap_chart_monthly_title)
-                                } else {
-                                    stringResource(R.string.recap_chart_yearly_title)
-                                },
-                                bars = recapSummary.chartBars
+                            RevenueHeroCard(summary = recapSummary)
+                        }
+
+                        // Clean Penjualan | Pengeluaran toggle
+                        item {
+                            val sectionOptions = listOf(
+                                RecapDetailTab.SALES to "${stringResource(R.string.recap_section_sales)} (${recapSummary.transactionCount})",
+                                RecapDetailTab.EXPENSES to "${stringResource(R.string.recap_section_expenses)} (${recapSummary.expenses.size})"
                             )
-                        }
-                    }
-
-                    if (recapSummary.transactions.isEmpty()) {
-                        item {
-                            EmptyRecapState()
-                        }
-                    } else {
-                        // Category breakdown card
-                        if (recapSummary.categoryBreakdowns.isNotEmpty()) {
-                            item {
-                                CategoryBreakdownCard(recapSummary = recapSummary)
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                sectionOptions.forEachIndexed { index, (tab, label) ->
+                                    SegmentedButton(
+                                        selected = activeSection == tab,
+                                        onClick = { activeSection = tab },
+                                        shape = SegmentedButtonDefaults.itemShape(
+                                            index = index,
+                                            count = sectionOptions.size
+                                        ),
+                                        modifier = Modifier.testTag("recap_section_${tab.name.lowercase()}")
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        // Top selling items card
-                        if (recapSummary.topItems.isNotEmpty()) {
-                            item {
-                                TopItemsCard(recapSummary = recapSummary)
+                        if (activeSection == RecapDetailTab.SALES) {
+                            if (recapSummary.chartBars.isNotEmpty() && recapSummary.totalRevenue > 0L) {
+                                item {
+                                    RevenueBarChartCard(
+                                        title = if (recapSummary.period == RecapPeriod.MONTHLY) {
+                                            stringResource(R.string.recap_chart_monthly_title)
+                                        } else {
+                                            stringResource(R.string.recap_chart_yearly_title)
+                                        },
+                                        bars = recapSummary.chartBars
+                                    )
+                                }
                             }
-                        }
 
-                        // Transaction history list header
-                        item {
-                            Text(
-                                text = "${stringResource(R.string.recap_history_title)} (${recapSummary.transactionCount})",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-
-                        items(recapSummary.transactions, key = { it.id }) { tx ->
-                            TransactionHistoryCard(
-                                transaction = tx,
-                                showDate = recapSummary.period != RecapPeriod.DAILY,
-                                onClick = { selectedTransaction = tx }
-                            )
+                            if (recapSummary.transactions.isEmpty()) {
+                                item { EmptyRecapState() }
+                            } else {
+                                if (recapSummary.categoryBreakdowns.isNotEmpty()) {
+                                    item { CategoryBreakdownCard(recapSummary = recapSummary) }
+                                }
+                                if (recapSummary.topItems.isNotEmpty()) {
+                                    item { TopItemsCard(recapSummary = recapSummary) }
+                                }
+                                item {
+                                    Text(
+                                        text = "${stringResource(R.string.recap_history_title)} (${recapSummary.transactionCount})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                items(recapSummary.transactions, key = { it.id }) { tx ->
+                                    TransactionHistoryCard(
+                                        transaction = tx,
+                                        showDate = recapSummary.period != RecapPeriod.DAILY,
+                                        onClick = { selectedTransaction = tx }
+                                    )
+                                }
+                            }
+                        } else {
+                            if (recapSummary.expenses.isEmpty()) {
+                                item { EmptyExpenseState() }
+                            } else {
+                                if (recapSummary.expenseBreakdowns.isNotEmpty()) {
+                                    item { ExpenseBreakdownCard(recapSummary = recapSummary) }
+                                }
+                                item {
+                                    Text(
+                                        text = "${stringResource(R.string.expense_history_title)} (${recapSummary.expenses.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                items(recapSummary.expenses, key = { it.id }) { expense ->
+                                    ExpenseHistoryCard(
+                                        expense = expense,
+                                        showDate = recapSummary.period != RecapPeriod.DAILY,
+                                        onEdit = {
+                                            editingExpense = expense
+                                            showExpenseDialog = true
+                                        },
+                                        onDelete = { pendingDeleteExpenseId = expense.id }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+
+        // Single quick button to record stand expenses without cluttering navigation
+        ExtendedFloatingActionButton(
+            onClick = {
+                editingExpense = null
+                showExpenseDialog = true
+            },
+            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+            text = { Text(stringResource(R.string.expense_add_fab)) },
+            containerColor = MaterialTheme.colorScheme.secondary,
+            contentColor = MaterialTheme.colorScheme.onSecondary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .testTag("add_expense_fab")
+        )
+    }
+
+    if (showExpenseDialog) {
+        val dateLabel = if (selectedPeriod == RecapPeriod.DAILY) recapSummary.periodLabel else null
+        ExpenseEditorDialog(
+            editingExpense = editingExpense,
+            targetDateLabel = dateLabel,
+            isBusy = isBusy,
+            onDismiss = { showExpenseDialog = false },
+            onSave = { title, category, amount, note ->
+                onSaveExpense(editingExpense, title, category, amount, note) {
+                    showExpenseDialog = false
+                    activeSection = RecapDetailTab.EXPENSES
+                }
+            }
+        )
     }
 
     // Transaction Receipt Detail Sheet
@@ -378,7 +487,7 @@ fun RecapScreen(
 
                 OutlinedButton(
                     onClick = {
-                        pendingDeleteId = detailTx.id
+                        pendingDeleteTxId = detailTx.id
                         selectedTransaction = null
                     },
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
@@ -404,16 +513,16 @@ fun RecapScreen(
         }
     }
 
-    if (pendingDeleteId != null) {
+    if (pendingDeleteTxId != null) {
         AlertDialog(
-            onDismissRequest = { pendingDeleteId = null },
+            onDismissRequest = { pendingDeleteTxId = null },
             title = { Text(stringResource(R.string.recap_delete_confirm_title)) },
             text = { Text(stringResource(R.string.recap_delete_confirm_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val id = pendingDeleteId
-                        pendingDeleteId = null
+                        val id = pendingDeleteTxId
+                        pendingDeleteTxId = null
                         if (id != null) onDeleteTransaction(id)
                     }
                 ) {
@@ -424,7 +533,34 @@ fun RecapScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) {
+                TextButton(onClick = { pendingDeleteTxId = null }) {
+                    Text(stringResource(R.string.menu_cancel))
+                }
+            }
+        )
+    }
+
+    if (pendingDeleteExpenseId != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteExpenseId = null },
+            title = { Text(stringResource(R.string.expense_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.expense_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = pendingDeleteExpenseId
+                        pendingDeleteExpenseId = null
+                        if (id != null) onDeleteExpense(id)
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.menu_delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteExpenseId = null }) {
                     Text(stringResource(R.string.menu_cancel))
                 }
             }
@@ -448,18 +584,18 @@ private fun RevenueHeroCard(summary: RecapSummary) {
             )
             .padding(20.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = stringResource(R.string.recap_total_revenue),
+                    text = stringResource(R.string.recap_net_profit),
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White.copy(alpha = 0.85f)
+                    color = Color.White.copy(alpha = 0.86f)
                 )
                 Text(
-                    text = formatRupiah(summary.totalRevenue),
+                    text = formatRupiah(summary.netProfit),
                     style = MaterialTheme.typography.displaySmall,
                     color = Color.White,
-                    modifier = Modifier.testTag("recap_total_revenue_text")
+                    modifier = Modifier.testTag("recap_net_profit_text")
                 )
             }
 
@@ -468,21 +604,26 @@ private fun RevenueHeroCard(summary: RecapSummary) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HeroStatPill(
-                    label = stringResource(R.string.recap_tx_count),
-                    value = "${summary.transactionCount}",
-                    modifier = Modifier.weight(1f)
+                    label = stringResource(R.string.recap_income_label),
+                    value = formatRupiah(summary.totalRevenue),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("recap_total_revenue_text")
                 )
                 HeroStatPill(
-                    label = stringResource(R.string.recap_items_sold),
-                    value = "${summary.totalItemsSold}",
-                    modifier = Modifier.weight(1f)
-                )
-                HeroStatPill(
-                    label = stringResource(R.string.recap_avg_order),
-                    value = formatCompactRupiah(summary.averageOrder),
-                    modifier = Modifier.weight(1f)
+                    label = stringResource(R.string.recap_expense_label),
+                    value = formatRupiah(summary.totalExpenses),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("recap_total_expense_text")
                 )
             }
+
+            Text(
+                text = "${summary.transactionCount} transaksi • ${summary.totalItemsSold} item terjual • ${summary.expenses.size} belanja",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.85f)
+            )
         }
     }
 }
@@ -499,13 +640,13 @@ private fun HeroStatPill(
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.82f),
+                color = Color.White.copy(alpha = 0.84f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -513,7 +654,8 @@ private fun HeroStatPill(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color.White,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -567,7 +709,6 @@ private fun RevenueBarChartCard(
 
                 bars.forEachIndexed { index, point ->
                     val left = index * slotWidth + (slotWidth - barWidth) / 2f
-                    // Subtle background rail
                     drawRoundRect(
                         color = trackColor,
                         topLeft = Offset(left, 0f),
@@ -587,7 +728,6 @@ private fun RevenueBarChartCard(
                 }
             }
 
-            // Axis labels (every label for yearly 12 months; spaced labels for monthly days)
             val labelStep = if (bars.size > 14) 5 else 1
             Row(
                 modifier = Modifier.fillMaxWidth(),

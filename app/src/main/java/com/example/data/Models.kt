@@ -28,6 +28,7 @@ data class MenuItem(
     val price: Long = 0L,
     val available: Boolean = true,
     val sortOrder: Long = 0L,
+    val imageBase64: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -71,6 +72,36 @@ data class SaleTransaction(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+enum class ExpenseCategory(val displayName: String) {
+    BAHAN_SEBRING("Bahan Sebring"),
+    KOPI_MINUMAN("Kopi & Minuman"),
+    CUP_KEMASAN("Cup & Kemasan"),
+    LAINNYA("Lainnya");
+
+    companion object {
+        fun fromRaw(raw: String?): ExpenseCategory =
+            entries.firstOrNull { it.name == raw } ?: LAINNYA
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class Expense(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val category: String = ExpenseCategory.BAHAN_SEBRING.name,
+    val amount: Long = 0L,
+    val dateKey: String = "",
+    val monthKey: String = "",
+    val yearKey: String = "",
+    val note: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun categoryEnum(): ExpenseCategory = ExpenseCategory.fromRaw(category)
+}
 
 data class CartEntry(
     val menuItem: MenuItem,

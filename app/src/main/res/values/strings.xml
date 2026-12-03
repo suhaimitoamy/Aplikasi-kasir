@@ -74,6 +74,31 @@
     <string name="recap_delete_confirm_title">Hapus transaksi ini?</string>
     <string name="recap_delete_confirm_body">Rekapan harian, bulanan, dan tahunan akan otomatis menyesuaikan.</string>
 
+    <!-- Expenses & Net Profit -->
+    <string name="recap_net_profit">Untung Bersih</string>
+    <string name="recap_income_label">Pemasukan</string>
+    <string name="recap_expense_label">Pengeluaran</string>
+    <string name="recap_section_sales">Penjualan</string>
+    <string name="recap_section_expenses">Pengeluaran</string>
+    <string name="expense_add_fab">Catat Pengeluaran</string>
+    <string name="expense_add_title">Catat Pengeluaran</string>
+    <string name="expense_edit_title">Edit Pengeluaran</string>
+    <string name="expense_title_label">Keperluan / Nama Barang</string>
+    <string name="expense_title_hint">Misal: Kerupuk sebring 2kg, Cup kopi 1 pack</string>
+    <string name="expense_amount_label">Nominal (Rp)</string>
+    <string name="expense_amount_hint">Contoh: 35000</string>
+    <string name="expense_category_label">Kategori Pengeluaran</string>
+    <string name="expense_note_label">Catatan (opsional)</string>
+    <string name="expense_note_hint">Misal: beli di pasar / toko plastik…</string>
+    <string name="expense_breakdown_title">Pengeluaran Per Kategori</string>
+    <string name="expense_history_title">Riwayat Pengeluaran</string>
+    <string name="expense_empty_title">Belum ada pengeluaran</string>
+    <string name="expense_empty_subtitle">Catat belanja bahan sebring, kopi, cup, atau kebutuhan stand lainnya lewat tombol Catat Pengeluaran di bawah.</string>
+    <string name="expense_delete_confirm_title">Hapus pengeluaran ini?</string>
+    <string name="expense_delete_confirm_body">Total pengeluaran dan untung bersih akan otomatis diperbarui.</string>
+    <string name="error_expense_title_required">Nama keperluan wajib diisi</string>
+    <string name="error_expense_amount_invalid">Nominal minimal Rp 100</string>
+
     <!-- Menu Management & Account -->
     <string name="menu_title">Kelola Menu Stand</string>
     <string name="menu_add_fab">Tambah Menu</string>
@@ -85,6 +110,15 @@
     <string name="menu_price_hint">Contoh: 5000</string>
     <string name="menu_category_label">Kategori</string>
     <string name="menu_available_label">Tersedia di layar Kasir</string>
+    <string name="menu_photo_label">Foto Produk (Opsional)</string>
+    <string name="menu_photo_pick">Pilih Foto</string>
+    <string name="menu_photo_change">Ganti Foto</string>
+    <string name="menu_photo_remove">Hapus Foto</string>
+    <string name="menu_photo_processing">Memproses foto…</string>
+    <string name="menu_photo_error">Gagal memproses foto. Coba pilih gambar lain.</string>
+    <string name="kasir_grid_columns_title">Jumlah Kolom</string>
+    <string name="cd_grid_columns">Atur jumlah kolom menu</string>
+    <string name="cd_menu_photo">Foto produk</string>
     <string name="menu_save">Simpan</string>
     <string name="menu_cancel">Batal</string>
     <string name="menu_delete">Hapus</string>

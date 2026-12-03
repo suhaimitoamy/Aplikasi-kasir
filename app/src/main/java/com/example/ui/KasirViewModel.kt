@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CartEntry
+import com.example.data.Expense
+import com.example.data.ExpenseCategory
 import com.example.data.KasirRepository
 import com.example.data.MenuCategory
 import com.example.data.MenuItem
@@ -56,16 +58,26 @@ data class ChartBarPoint(
     val highlighted: Boolean = false
 )
 
+data class ExpenseBreakdown(
+    val category: ExpenseCategory,
+    val amount: Long,
+    val count: Int
+)
+
 data class RecapSummary(
     val period: RecapPeriod,
     val periodLabel: String,
     val isCurrentPeriod: Boolean,
     val totalRevenue: Long,
+    val totalExpenses: Long,
+    val netProfit: Long,
     val transactionCount: Int,
     val totalItemsSold: Long,
     val averageOrder: Long,
     val transactions: List<SaleTransaction>,
+    val expenses: List<Expense>,
     val categoryBreakdowns: List<CategoryBreakdown>,
+    val expenseBreakdowns: List<ExpenseBreakdown>,
     val topItems: List<TopItemSummary>,
     val chartBars: List<ChartBarPoint>
 )
@@ -116,6 +128,24 @@ class KasirViewModel(
                 initialValue = UiState.Loading
             )
 
+    val expensesState: StateFlow<UiState<List<Expense>>> =
+        repository.observeExpenses(currentUserId)
+            .map<List<Expense>, UiState<List<Expense>>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing expenses", rootError)
+                emit(UiState.Error(rootError.message ?: "Gagal memuat catatan pengeluaran"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+
     private val _cartQuantities = MutableStateFlow<Map<String, Int>>(emptyMap())
     val cartQuantities: StateFlow<Map<String, Int>> = _cartQuantities.asStateFlow()
 
@@ -156,15 +186,17 @@ class KasirViewModel(
 
     val recapSummary: StateFlow<RecapSummary> = combine(
         transactionsState,
+        expensesState,
         _selectedRecapPeriod,
         _periodOffset
-    ) { txState, period, offset ->
+    ) { txState, expState, period, offset ->
         val allTransactions = (txState as? UiState.Success)?.data ?: emptyList()
-        buildRecapSummary(allTransactions, period, offset)
+        val allExpenses = (expState as? UiState.Success)?.data ?: emptyList()
+        buildRecapSummary(allTransactions, allExpenses, period, offset)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = buildRecapSummary(emptyList(), RecapPeriod.DAILY, 0)
+        initialValue = buildRecapSummary(emptyList(), emptyList(), RecapPeriod.DAILY, 0)
     )
 
     private val _isBusy = MutableStateFlow(false)
@@ -263,6 +295,64 @@ class KasirViewModel(
         }
     }
 
+    fun saveExpense(
+        editingExpense: Expense?,
+        title: String,
+        category: ExpenseCategory,
+        amount: Long,
+        note: String,
+        onSaved: () -> Unit
+    ) {
+        val targetDate = if (_selectedRecapPeriod.value == RecapPeriod.DAILY && _periodOffset.value != 0) {
+            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, _periodOffset.value) }.time
+        } else {
+            java.util.Date()
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = if (editingExpense == null) {
+                repository.addExpense(
+                    userId = currentUserId,
+                    title = title,
+                    category = category,
+                    amount = amount,
+                    note = note,
+                    expenseDate = targetDate
+                )
+            } else {
+                repository.updateExpense(
+                    userId = currentUserId,
+                    expenseId = editingExpense.id,
+                    title = title,
+                    category = category,
+                    amount = amount,
+                    note = note
+                )
+            }
+            _isBusy.value = false
+            result.onSuccess {
+                _feedbackMessage.value =
+                    if (editingExpense == null) "Pengeluaran berhasil dicatat." else "Pengeluaran diperbarui."
+                onSaved()
+            }.onFailure { err ->
+                _feedbackMessage.value = err.localizedMessage ?: "Gagal menyimpan pengeluaran."
+            }
+        }
+    }
+
+    fun deleteExpense(expenseId: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.deleteExpense(currentUserId, expenseId)
+            _isBusy.value = false
+            result.onSuccess {
+                _feedbackMessage.value = "Pengeluaran dihapus."
+            }.onFailure { err ->
+                _feedbackMessage.value = err.localizedMessage ?: "Gagal menghapus pengeluaran."
+            }
+        }
+    }
+
     fun seedStarterMenu() {
         val currentCount = (menuState.value as? UiState.Success)?.data?.size ?: 0
         viewModelScope.launch {
@@ -283,6 +373,7 @@ class KasirViewModel(
         category: MenuCategory,
         price: Long,
         available: Boolean,
+        imageBase64: String,
         onSaved: () -> Unit
     ) {
         val currentCount = (menuState.value as? UiState.Success)?.data?.size ?: 0
@@ -295,7 +386,8 @@ class KasirViewModel(
                     category = category,
                     price = price,
                     available = available,
-                    sortOrder = currentCount.toLong()
+                    sortOrder = currentCount.toLong(),
+                    imageBase64 = imageBase64
                 )
             } else {
                 repository.updateMenuItem(
@@ -305,7 +397,8 @@ class KasirViewModel(
                     category = category,
                     price = price,
                     available = available,
-                    sortOrder = editingItem.sortOrder
+                    sortOrder = editingItem.sortOrder,
+                    imageBase64 = imageBase64
                 )
             }
             _isBusy.value = false
@@ -328,7 +421,8 @@ class KasirViewModel(
                 category = item.categoryEnum(),
                 price = item.price,
                 available = !item.available,
-                sortOrder = item.sortOrder
+                sortOrder = item.sortOrder,
+                imageBase64 = item.imageBase64
             )
             result.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Gagal mengubah status menu."
@@ -352,6 +446,7 @@ class KasirViewModel(
 
     private fun buildRecapSummary(
         allTransactions: List<SaleTransaction>,
+        allExpenses: List<Expense>,
         period: RecapPeriod,
         offset: Int
     ): RecapSummary {
@@ -378,10 +473,29 @@ class KasirViewModel(
             RecapPeriod.YEARLY -> allTransactions.filter { it.yearKey == targetYearKey }
         }
 
+        val filteredExpenses = when (period) {
+            RecapPeriod.DAILY -> allExpenses.filter { it.dateKey == targetDateKey }
+            RecapPeriod.MONTHLY -> allExpenses.filter { it.monthKey == targetMonthKey }
+            RecapPeriod.YEARLY -> allExpenses.filter { it.yearKey == targetYearKey }
+        }
+
         val totalRevenue = filtered.sumOf { it.totalAmount }
+        val totalExpenses = filteredExpenses.sumOf { it.amount }
+        val netProfit = totalRevenue - totalExpenses
         val txCount = filtered.size
         val totalItems = filtered.sumOf { it.totalQuantity }
         val avgOrder = if (txCount > 0) totalRevenue / txCount else 0L
+
+        val expenseBreakdowns = filteredExpenses
+            .groupBy { it.categoryEnum() }
+            .map { (cat, list) ->
+                ExpenseBreakdown(
+                    category = cat,
+                    amount = list.sumOf { it.amount },
+                    count = list.size
+                )
+            }
+            .sortedByDescending { it.amount }
 
         val allItems = filtered.flatMap { it.items }
 
@@ -464,11 +578,15 @@ class KasirViewModel(
             periodLabel = label,
             isCurrentPeriod = offset == 0,
             totalRevenue = totalRevenue,
+            totalExpenses = totalExpenses,
+            netProfit = netProfit,
             transactionCount = txCount,
             totalItemsSold = totalItems,
             averageOrder = avgOrder,
             transactions = filtered,
+            expenses = filteredExpenses,
             categoryBreakdowns = categoryBreakdowns,
+            expenseBreakdowns = expenseBreakdowns,
             topItems = topItems,
             chartBars = chartBars
         )

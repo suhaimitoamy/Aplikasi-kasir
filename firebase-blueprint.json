@@ -30,6 +30,10 @@
           "type": "integer",
           "description": "Display sort order in the cashier grid."
         },
+        "imageBase64": {
+          "type": "string",
+          "description": "Optional compressed JPEG thumbnail encoded as Base64 (up to 150000 characters)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -121,6 +125,67 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A recorded stand expense (Sebring ingredients, coffee/drinks supplies, cups/packaging, or other operational costs).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching the parent user document."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short description of the expense (1 to 100 characters)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["BAHAN_SEBRING", "KOPI_MINUMAN", "CUP_KEMASAN", "LAINNYA"],
+          "description": "Expense category identifier."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Expense amount in Indonesian Rupiah (100 to 100000000)."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local expense date formatted as YYYY-MM-DD for daily recaps."
+        },
+        "monthKey": {
+          "type": "string",
+          "description": "Local expense month formatted as YYYY-MM for monthly recaps."
+        },
+        "yearKey": {
+          "type": "string",
+          "description": "Local expense year formatted as YYYY for yearly recaps."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional extra note (up to 200 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "amount",
+        "dateKey",
+        "monthKey",
+        "yearKey",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -135,6 +200,12 @@
         "$ref": "#/entities/SaleTransaction"
       },
       "description": "Per-user completed cashier sales used for daily, monthly, and yearly recaps."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": {
+        "$ref": "#/entities/Expense"
+      },
+      "description": "Per-user stand expenses deducted from revenue to compute daily, monthly, and yearly net profit."
     }
   }
 }

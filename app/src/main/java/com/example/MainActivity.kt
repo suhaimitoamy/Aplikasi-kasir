@@ -134,6 +134,7 @@ private fun AuthenticatedKasirApp(
 
     val menuState by viewModel.menuState.collectAsStateWithLifecycle()
     val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
+    val expensesState by viewModel.expensesState.collectAsStateWithLifecycle()
     val cartQuantities by viewModel.cartQuantities.collectAsStateWithLifecycle()
     val cartSummary by viewModel.cartSummary.collectAsStateWithLifecycle()
     val todayRevenue by viewModel.todayRevenue.collectAsStateWithLifecycle()
@@ -199,6 +200,7 @@ private fun AuthenticatedKasirApp(
                             currentTab = currentTab,
                             menuState = menuState,
                             transactionsState = transactionsState,
+                            expensesState = expensesState,
                             cartQuantities = cartQuantities,
                             cartSummary = cartSummary,
                             todayRevenue = todayRevenue,
@@ -251,6 +253,7 @@ private fun AuthenticatedKasirApp(
                         currentTab = currentTab,
                         menuState = menuState,
                         transactionsState = transactionsState,
+                        expensesState = expensesState,
                         cartQuantities = cartQuantities,
                         cartSummary = cartSummary,
                         todayRevenue = todayRevenue,
@@ -277,6 +280,7 @@ private fun TabContent(
     currentTab: AppTab,
     menuState: com.example.data.UiState<List<com.example.data.MenuItem>>,
     transactionsState: com.example.data.UiState<List<com.example.data.SaleTransaction>>,
+    expensesState: com.example.data.UiState<List<com.example.data.Expense>>,
     cartQuantities: Map<String, Int>,
     cartSummary: com.example.ui.CartSummary,
     todayRevenue: Long,
@@ -309,12 +313,16 @@ private fun TabContent(
 
         AppTab.REKAPAN -> RecapScreen(
             transactionsState = transactionsState,
+            expensesState = expensesState,
             selectedPeriod = selectedRecapPeriod,
             recapSummary = recapSummary,
+            isBusy = isBusy,
             onSelectPeriod = viewModel::selectRecapPeriod,
             onNavigatePeriod = viewModel::navigatePeriod,
             onResetPeriod = viewModel::resetPeriodToCurrent,
-            onDeleteTransaction = viewModel::deleteTransaction
+            onDeleteTransaction = viewModel::deleteTransaction,
+            onSaveExpense = viewModel::saveExpense,
+            onDeleteExpense = viewModel::deleteExpense
         )
 
         AppTab.MENU -> MenuManagementScreen(

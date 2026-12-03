@@ -1,7 +1,13 @@
 package com.example.ui.menu
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +24,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -49,10 +58,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +77,10 @@ import com.example.data.MenuItem
 import com.example.data.UiState
 import com.example.ui.components.accentColor
 import com.example.ui.components.icon
+import com.example.util.compressUriToBase64Thumbnail
+import com.example.util.decodeThumbnailBitmap
 import com.example.util.formatRupiah
+import kotlinx.coroutines.launch
 
 @Composable
 fun MenuManagementScreen(
@@ -79,6 +94,7 @@ fun MenuManagementScreen(
         category: MenuCategory,
         price: Long,
         available: Boolean,
+        imageBase64: String,
         onSaved: () -> Unit
     ) -> Unit,
     onToggleAvailability: (MenuItem) -> Unit,
@@ -273,8 +289,8 @@ fun MenuManagementScreen(
             editingItem = editingItem,
             isBusy = isBusy,
             onDismiss = { showEditorDialog = false },
-            onSave = { name, category, price, available ->
-                onSaveMenuItem(editingItem, name, category, price, available) {
+            onSave = { name, category, price, available, imageBase64 ->
+                onSaveMenuItem(editingItem, name, category, price, available, imageBase64) {
                     showEditorDialog = false
                 }
             }
@@ -396,6 +412,7 @@ private fun MenuItemRowCard(
 ) {
     val category = item.categoryEnum()
     val accent = category.accentColor()
+    val thumbnailBitmap = remember(item.imageBase64) { decodeThumbnailBitmap(item.imageBase64) }
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -419,17 +436,27 @@ private fun MenuItemRowCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.14f)),
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent.copy(alpha = 0.14f))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = category.icon(),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (thumbnailBitmap != null) {
+                        Image(
+                            bitmap = thumbnailBitmap,
+                            contentDescription = item.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Icon(
+                            imageVector = category.icon(),
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
                 Column {
                     Text(
@@ -483,8 +510,17 @@ private fun MenuEditorDialog(
     editingItem: MenuItem?,
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, category: MenuCategory, price: Long, available: Boolean) -> Unit
+    onSave: (
+        name: String,
+        category: MenuCategory,
+        price: Long,
+        available: Boolean,
+        imageBase64: String
+    ) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var name by remember(editingItem) { mutableStateOf(editingItem?.name.orEmpty()) }
     var priceText by remember(editingItem) {
         mutableStateOf(editingItem?.price?.takeIf { it > 0 }?.toString().orEmpty())
@@ -493,8 +529,36 @@ private fun MenuEditorDialog(
         mutableStateOf(editingItem?.categoryEnum() ?: MenuCategory.SEBRING)
     }
     var available by remember(editingItem) { mutableStateOf(editingItem?.available ?: true) }
+    var imageBase64 by remember(editingItem) { mutableStateOf(editingItem?.imageBase64.orEmpty()) }
+    var isProcessingPhoto by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf(false) }
     var nameError by remember { mutableStateOf(false) }
     var priceError by remember { mutableStateOf(false) }
+
+    val previewBitmap = remember(imageBase64) { decodeThumbnailBitmap(imageBase64) }
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            isProcessingPhoto = true
+            photoError = false
+            scope.launch {
+                val compressed = compressUriToBase64Thumbnail(context, uri)
+                if (compressed != null) {
+                    imageBase64 = compressed
+                } else {
+                    photoError = true
+                }
+                isProcessingPhoto = false
+            }
+        }
+    }
+
+    val launchPicker = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -508,7 +572,136 @@ private fun MenuEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Product thumbnail photo upload section
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.menu_photo_label),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val accent = selectedCategory.accentColor()
+                        Box(
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(accent.copy(alpha = 0.14f))
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable(enabled = !isProcessingPhoto && !isBusy) {
+                                    launchPicker()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                isProcessingPhoto -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(26.dp),
+                                        strokeWidth = 2.5.dp
+                                    )
+                                }
+
+                                previewBitmap != null -> {
+                                    Image(
+                                        bitmap = previewBitmap,
+                                        contentDescription = stringResource(R.string.cd_menu_photo),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+
+                                else -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = stringResource(R.string.menu_photo_pick),
+                                        tint = accent,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = launchPicker,
+                                enabled = !isProcessingPhoto && !isBusy,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pick_menu_photo_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (imageBase64.isNotBlank()) {
+                                        stringResource(R.string.menu_photo_change)
+                                    } else {
+                                        stringResource(R.string.menu_photo_pick)
+                                    },
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+
+                            if (imageBase64.isNotBlank()) {
+                                TextButton(
+                                    onClick = {
+                                        imageBase64 = ""
+                                        photoError = false
+                                    },
+                                    enabled = !isProcessingPhoto && !isBusy,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("remove_menu_photo_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.menu_photo_remove),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+
+                            if (isProcessingPhoto) {
+                                Text(
+                                    text = stringResource(R.string.menu_photo_processing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else if (photoError) {
+                                Text(
+                                    text = stringResource(R.string.menu_photo_error),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
@@ -599,10 +792,10 @@ private fun MenuEditorDialog(
                     nameError = trimmedName.isEmpty()
                     priceError = parsedPrice < 100L || parsedPrice > 10_000_000L
                     if (!nameError && !priceError) {
-                        onSave(trimmedName, selectedCategory, parsedPrice, available)
+                        onSave(trimmedName, selectedCategory, parsedPrice, available, imageBase64)
                     }
                 },
-                enabled = !isBusy,
+                enabled = !isBusy && !isProcessingPhoto,
                 modifier = Modifier.testTag("save_menu_button")
             ) {
                 Text(stringResource(R.string.menu_save))
