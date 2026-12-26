@@ -265,6 +265,7 @@ class KasirViewModel(
             )
             _isBusy.value = false
             result.onSuccess { savedTx ->
+                deductStockForSale(savedTx.items)
                 _cartQuantities.value = emptyMap()
                 _completedTransaction.value = savedTx
             }.onFailure { err ->
@@ -682,6 +683,47 @@ class KasirViewModel(
     fun adjustExternalCashOnHand(delta: Long) {
         updateCapitalSummary { current ->
             current.copy(externalCashOnHand = (current.externalCashOnHand + delta).coerceAtLeast(0L))
+        }
+    }
+
+    private fun deductStockForSale(soldItems: List<com.example.data.TransactionItem>) {
+        if (soldItems.isEmpty()) return
+        val qtyByMenuId = mutableMapOf<String, Int>()
+        val qtyByLowerName = mutableMapOf<String, Int>()
+        soldItems.forEach { sold ->
+            val qty = sold.quantity.toInt().coerceAtLeast(0)
+            if (qty <= 0) return@forEach
+            if (sold.menuItemId.isNotBlank()) {
+                qtyByMenuId[sold.menuItemId] = (qtyByMenuId[sold.menuItemId] ?: 0) + qty
+            }
+            val lowerName = sold.name.trim().lowercase()
+            if (lowerName.isNotEmpty()) {
+                qtyByLowerName[lowerName] = (qtyByLowerName[lowerName] ?: 0) + qty
+            }
+        }
+        if (qtyByMenuId.isEmpty() && qtyByLowerName.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        updateCapitalSummary { current ->
+            var changed = false
+            val updatedItems = current.items.map { stockItem ->
+                val deductQty = when {
+                    stockItem.linkedMenuItemId.isNotBlank() ->
+                        qtyByMenuId[stockItem.linkedMenuItemId] ?: 0
+                    else ->
+                        qtyByLowerName[stockItem.name.trim().lowercase()] ?: 0
+                }
+                if (deductQty > 0) {
+                    changed = true
+                    stockItem.copy(
+                        stock = (stockItem.stock - deductQty).coerceAtLeast(0),
+                        updatedAtMillis = now
+                    )
+                } else {
+                    stockItem
+                }
+            }
+            if (changed) current.copy(items = updatedItems) else current
         }
     }
 
