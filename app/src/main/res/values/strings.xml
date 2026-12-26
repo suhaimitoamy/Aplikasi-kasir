@@ -16,6 +16,7 @@
     <!-- Navigation -->
     <string name="nav_kasir">Kasir</string>
     <string name="nav_rekapan">Rekapan</string>
+    <string name="nav_modal">Modal</string>
     <string name="nav_menu">Menu</string>
 
     <!-- Categories -->

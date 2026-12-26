@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.RestaurantMenu
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.RestaurantMenu
@@ -58,9 +60,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.authStateFlow
 import com.example.auth.signOutUser
+import com.example.data.CapitalInventoryStore
+import com.example.data.CapitalSummary
 import com.example.data.KasirRepository
 import com.example.ui.KasirViewModel
 import com.example.ui.auth.AuthScreen
+import com.example.ui.capital.ModalCapitalScreen
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.menu.MenuManagementScreen
 import com.example.ui.pos.PosScreen
@@ -81,6 +86,7 @@ private enum class AppTab(
 ) {
     KASIR("kasir", R.string.nav_kasir, Icons.Rounded.PointOfSale, Icons.Outlined.PointOfSale),
     REKAPAN("rekapan", R.string.nav_rekapan, Icons.Rounded.Assessment, Icons.Outlined.Assessment),
+    MODAL("modal", R.string.nav_modal, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
     MENU("menu", R.string.nav_menu, Icons.Rounded.RestaurantMenu, Icons.Outlined.RestaurantMenu)
 }
 
@@ -164,7 +170,8 @@ private fun AuthenticatedKasirApp(
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                KasirViewModel(KasirRepository(db), currentUserId)
+                val capitalStore = CapitalInventoryStore(app, currentUserId)
+                KasirViewModel(KasirRepository(db), currentUserId, capitalStore)
             }
         }
     )
@@ -177,6 +184,7 @@ private fun AuthenticatedKasirApp(
     val todayRevenue by viewModel.todayRevenue.collectAsStateWithLifecycle()
     val selectedRecapPeriod by viewModel.selectedRecapPeriod.collectAsStateWithLifecycle()
     val recapSummary by viewModel.recapSummary.collectAsStateWithLifecycle()
+    val capitalSummary by viewModel.capitalSummary.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val completedTransaction by viewModel.completedTransaction.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
@@ -243,6 +251,7 @@ private fun AuthenticatedKasirApp(
                             todayRevenue = todayRevenue,
                             selectedRecapPeriod = selectedRecapPeriod,
                             recapSummary = recapSummary,
+                            capitalSummary = capitalSummary,
                             isBusy = isBusy,
                             completedTransaction = completedTransaction,
                             userDisplayName = userDisplayName,
@@ -305,6 +314,7 @@ private fun AuthenticatedKasirApp(
                         todayRevenue = todayRevenue,
                         selectedRecapPeriod = selectedRecapPeriod,
                         recapSummary = recapSummary,
+                        capitalSummary = capitalSummary,
                         isBusy = isBusy,
                         completedTransaction = completedTransaction,
                         userDisplayName = userDisplayName,
@@ -341,6 +351,7 @@ private fun TabContent(
     todayRevenue: Long,
     selectedRecapPeriod: com.example.ui.RecapPeriod,
     recapSummary: com.example.ui.RecapSummary,
+    capitalSummary: CapitalSummary,
     isBusy: Boolean,
     completedTransaction: com.example.data.SaleTransaction?,
     userDisplayName: String?,
@@ -379,6 +390,16 @@ private fun TabContent(
             onDeleteTransaction = viewModel::deleteTransaction,
             onSaveExpense = viewModel::saveExpense,
             onDeleteExpense = viewModel::deleteExpense
+        )
+
+        AppTab.MODAL -> ModalCapitalScreen(
+            capitalSummary = capitalSummary,
+            menuState = menuState,
+            onSaveStockItem = viewModel::saveStockItem,
+            onAdjustStock = viewModel::adjustStock,
+            onDeleteStockItem = viewModel::deleteStockItem,
+            onSetExternalCash = viewModel::setExternalCashOnHand,
+            onAdjustExternalCash = viewModel::adjustExternalCashOnHand
         )
 
         AppTab.MENU -> MenuManagementScreen(

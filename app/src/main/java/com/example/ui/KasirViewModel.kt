@@ -3,6 +3,8 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.CapitalInventoryStore
+import com.example.data.CapitalSummary
 import com.example.data.CartEntry
 import com.example.data.Expense
 import com.example.data.ExpenseCategory
@@ -10,6 +12,7 @@ import com.example.data.KasirRepository
 import com.example.data.MenuCategory
 import com.example.data.MenuItem
 import com.example.data.SaleTransaction
+import com.example.data.StockCapitalItem
 import com.example.data.UiState
 import com.example.util.currentDateKey
 import com.example.util.currentMonthKey
@@ -90,7 +93,8 @@ data class CartSummary(
 
 class KasirViewModel(
     private val repository: KasirRepository,
-    private val currentUserId: String
+    private val currentUserId: String,
+    private val capitalStore: CapitalInventoryStore? = null
 ) : ViewModel() {
 
     val menuState: StateFlow<UiState<List<MenuItem>>> = repository.observeMenuItems(currentUserId)
@@ -207,6 +211,9 @@ class KasirViewModel(
 
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    private val _capitalSummary = MutableStateFlow(capitalStore?.load() ?: CapitalSummary())
+    val capitalSummary: StateFlow<CapitalSummary> = _capitalSummary.asStateFlow()
 
     fun addToCart(menuItem: MenuItem) {
         _cartQuantities.update { current ->
@@ -590,6 +597,100 @@ class KasirViewModel(
             topItems = topItems,
             chartBars = chartBars
         )
+    }
+
+    fun saveStockItem(
+        editingItemId: String?,
+        name: String,
+        stock: Int,
+        marketCostPrice: Long,
+        linkedMenuItemId: String = "",
+        onSaved: () -> Unit = {}
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            _feedbackMessage.value = "Nama barang wajib diisi."
+            return
+        }
+        val safeStock = stock.coerceAtLeast(0)
+        val safeCost = marketCostPrice.coerceAtLeast(0L)
+        val now = System.currentTimeMillis()
+        updateCapitalSummary { current ->
+            val updatedItems = if (editingItemId.isNullOrBlank()) {
+                current.items + StockCapitalItem(
+                    name = cleanName,
+                    stock = safeStock,
+                    marketCostPrice = safeCost,
+                    linkedMenuItemId = linkedMenuItemId,
+                    updatedAtMillis = now
+                )
+            } else {
+                current.items.map { existing ->
+                    if (existing.id == editingItemId) {
+                        existing.copy(
+                            name = cleanName,
+                            stock = safeStock,
+                            marketCostPrice = safeCost,
+                            linkedMenuItemId = linkedMenuItemId.ifBlank { existing.linkedMenuItemId },
+                            updatedAtMillis = now
+                        )
+                    } else {
+                        existing
+                    }
+                }
+            }
+            current.copy(items = updatedItems.sortedBy { it.name.lowercase() })
+        }
+        _feedbackMessage.value = if (editingItemId.isNullOrBlank()) {
+            "Barang \"$cleanName\" ditambahkan."
+        } else {
+            "Stok \"$cleanName\" diperbarui."
+        }
+        onSaved()
+    }
+
+    fun adjustStock(itemId: String, delta: Int) {
+        updateCapitalSummary { current ->
+            val updated = current.items.map { item ->
+                if (item.id == itemId) {
+                    item.copy(
+                        stock = (item.stock + delta).coerceAtLeast(0),
+                        updatedAtMillis = System.currentTimeMillis()
+                    )
+                } else {
+                    item
+                }
+            }
+            current.copy(items = updated)
+        }
+    }
+
+    fun deleteStockItem(itemId: String) {
+        updateCapitalSummary { current ->
+            current.copy(items = current.items.filterNot { it.id == itemId })
+        }
+        _feedbackMessage.value = "Barang dihapus dari daftar stok."
+    }
+
+    fun setExternalCashOnHand(amount: Long) {
+        updateCapitalSummary { current ->
+            current.copy(externalCashOnHand = amount.coerceAtLeast(0L))
+        }
+        _feedbackMessage.value = "Modal uang luar diperbarui."
+    }
+
+    fun adjustExternalCashOnHand(delta: Long) {
+        updateCapitalSummary { current ->
+            current.copy(externalCashOnHand = (current.externalCashOnHand + delta).coerceAtLeast(0L))
+        }
+    }
+
+    private fun updateCapitalSummary(transform: (CapitalSummary) -> CapitalSummary) {
+        _capitalSummary.update { current ->
+            val next = transform(current)
+            capitalStore?.save(next)
+            next
+        }
     }
 
     private companion object {
